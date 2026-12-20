@@ -10,6 +10,33 @@ public sealed class CodexAuthSwitcherServiceTests : IDisposable
     private string CodexHome => Path.Combine(_testRoot, ".codex");
 
     [Fact]
+    public void UnreadableApiKey_DoesNotBlockRefreshOrEditAndCannotBeApplied()
+    {
+        var auth = ChatGptAuth("acct-original", "rt-original");
+        WriteLiveFiles("model_provider='openai'\n", auth);
+        var service = CreateService();
+        service.SaveApiProfile(CreateApiProfile());
+        var directory = Path.Combine(CodexHome, "auth-switcher", "profiles", "funai");
+        File.WriteAllBytes(Path.Combine(directory, "secret.bin"), [0, 1, 2]);
+        File.WriteAllText(Path.Combine(directory, "auth.json"), """{"OPENAI_API_KEY":"obsolete"}""");
+
+        Assert.True(service.EnsureCurrentIdentityTracked().CreatedProfile);
+        var profiles = service.GetProfiles();
+        Assert.Equal(2, profiles.Count);
+        var broken = profiles.Single(profile => profile.Name == "funai");
+        Assert.True(broken.NeedsApiKey);
+        Assert.Null(broken.IdentityFingerprint);
+        Assert.Throws<InvalidOperationException>(() => service.SwitchProfile("funai"));
+        Assert.Equal(auth, File.ReadAllText(service.AuthPath));
+        var edit = service.LoadApiProfileForEdit("funai")!;
+        Assert.Empty(edit.ApiKey);
+        edit.ApiKey = "replacement-test-key";
+        service.SaveApiProfile(edit);
+        Assert.Equal(edit.ApiKey, service.LoadApiProfile("funai")!.ApiKey);
+        Assert.False(service.GetProfiles().Single(profile => profile.Name == "funai").NeedsApiKey);
+    }
+
+    [Fact]
     public void SwitchProfile_RoundTripPreservesThreadLibraryAndUnrelatedConfig()
     {
         WriteLiveFiles(

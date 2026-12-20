@@ -62,6 +62,7 @@ public sealed class ProfileItemViewModel : ViewModelBase, IDisposable
                     : _localizationService.Format("Profile.Detail.ChatGpt", timestamp);
             }
 
+            if (Summary.NeedsApiKey) return _localizationService["Profile.Detail.KeyRequired"];
             return _localizationService.Format(
                 "Profile.Detail.Api",
                 Summary.Model ?? _localizationService["Common.Unknown"],

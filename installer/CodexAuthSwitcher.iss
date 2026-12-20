@@ -1,8 +1,5 @@
 ﻿#define AppIdName "CodexAuthSwitcher"
 #define AppDisplayName "CodexAuthSwitcher - Codex 认证切换器"
-#ifndef AppVersion
-  #define AppVersion "1.0.0"
-#endif
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish\win-x64"
 #endif
@@ -10,11 +7,19 @@
   #define OutputDir "..\artifacts\installer"
 #endif
 #define AppExeName "CodexAuthSwitcher.exe"
+#ifndef AppVersion
+  #define AppVersion RemoveFileExt(GetVersionNumbersString(AddBackslash(PublishDir) + AppExeName))
+#endif
 
 [Setup]
 AppId={{8B72F019-50AE-4D6E-9969-9A6F3DA6E20A}}
 AppName={#AppDisplayName}
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}
+VersionInfoProductVersion={#AppVersion}
+AppPublisher=letdanceintherain
+AppPublisherURL=https://github.com/letdanceintherain/Codex-Auth-Switcher
+AppUpdatesURL=https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/latest
 AppVerName={#AppDisplayName} {#AppVersion}
 DefaultDirName={localappdata}\Programs\{#AppIdName}
 DefaultGroupName={#AppDisplayName}
@@ -56,11 +61,11 @@ LaunchApp=Launch {#AppDisplayName} / 启动 {#AppDisplayName}
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}:"; Flags: unchecked
 
 [Files]
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppDisplayName}"; Filename: "{app}\{#AppExeName}"
-Name: "{commondesktop}\{#AppDisplayName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
+Name: "{userdesktop}\{#AppDisplayName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent

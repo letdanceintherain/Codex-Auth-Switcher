@@ -1,97 +1,74 @@
 # Codex Auth Switcher
 
-English | [简体中文](#简体中文)
+[English](#english) · [简体中文](#简体中文) · [Release v1.5.1](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/tag/v1.5.1) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
-A Windows app for switching ChatGPT accounts and API profiles while continuing the same local Codex conversations.
+**Windows 10/11 x64** · [下载安装包 / Installer](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/download/v1.5.1/CodexAuthSwitcher-Setup-1.5.1.exe) · [便携版 / Portable ZIP](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/download/v1.5.1/CodexAuthSwitcher-1.5.1-win-x64.zip) · [SHA-256](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/download/v1.5.1/SHA256SUMS-1.5.1.txt)
 
-## Download
+## English
 
-- [Latest release and installer](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/latest)
-- [Source repository](https://github.com/letdanceintherain/Codex-Auth-Switcher)
+Switch between ChatGPT accounts and API profiles on one Windows PC, then continue in your existing local Codex chats. This is an independent open-source utility for people who use more than one login or Responses endpoint with the **same Codex home**.
 
-Use the installer for normal use, or run the portable executable directly. Windows x64; the release includes the .NET runtime.
+### Download and upgrade
 
-## What changed in v1.5.0
+| Windows x64 | How to use it |
+| --- | --- |
+| [Installer v1.5.1](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/download/v1.5.1/CodexAuthSwitcher-Setup-1.5.1.exe) | Recommended. Run Setup for the current Windows user. Includes a Start menu entry, an optional desktop shortcut and an uninstaller. |
+| [Portable v1.5.1](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/download/v1.5.1/CodexAuthSwitcher-1.5.1-win-x64.zip) | Extract the ZIP and run `CodexAuthSwitcher.exe`. No installation required. |
+| [SHA-256 checksums](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/download/v1.5.1/SHA256SUMS-1.5.1.txt) | Compare the downloaded file's hash with its entry using PowerShell `Get-FileHash`. |
 
-Fixes encrypted **reasoning** replay after switching providers/accounts, including `Encrypted content item_id did not match the target item id`. Real credential/endpoint/provider changes detach old opaque reasoning from the next model request. Visible messages, tool calls/results, thread IDs and byte boundaries remain intact; hidden reasoning state is intentionally reset at these boundaries. Token refresh for the same trusted account and model-only changes do not trigger this reset.
+Both builds include the .NET runtime. Install Codex separately. Download the installer or portable ZIP under [Releases](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/latest), not GitHub's **Source code** archives. The binaries are unsigned.
 
-For an already-broken conversation, finish running tasks and click **Repair chats**. Codex must close first. Repair keeps your current account and configuration; retry in the original conversation after Codex restarts. Repeating repair with nothing new to detach does not create a new recovery point.
+**Upgrading?** Exit the switcher and run the installer over your existing installation, or replace the extracted portable executable. Keep the same Windows user and `CODEX_HOME` to reuse existing profiles. Check **v1.5.1** in the lower right. A portable executable does not make your credentials portable.
 
-Repair follows active histories and inherited prefixes, including `.jsonl.zst`. Recovery stores compressed changed records, not full conversation copies. Archives and unrelated copies are not processed. Missing, ambiguous or archived dependencies produce an error before changes. Opaque compaction and encrypted message/tool content are deliberately preserved because discarding them could lose actual context; those separate formats still depend on provider compatibility.
+![English interface with sample profiles, including the current ChatGPT account and a selected API profile](docs/screenshots/main-en.png)
 
-### Routing improvements retained from v1.4.0
+### Quick start
 
-Routine provider switches no longer make a full copy of each current paginated conversation. The app updates a fixed-size routing header and appends a native settings event. Existing message bytes, ordinal positions and inherited-history boundaries remain stable, including when Codex has added settings or new messages since the last switch.
+1. **Add an account.** Sign in normally in Codex. Open the switcher or choose **Refresh**. It automatically saves a newly recognized ChatGPT account and updates a matching snapshot. Check the **Current** badge before signing in to another account. **Capture ChatGPT** lets you save a named snapshot manually.
+2. **Add an API.** Choose **New API Profile**. Enter a profile name, provider ID (for example `my-provider`), trusted base URL, supported model and key. Check the endpoint before saving. Saving creates a profile; switching applies it. No manual TOML or JSON edits are needed.
+3. **Switch.** Finish running tasks and exit any standalone Codex CLI sessions. Select a profile and choose **Switch To Selected**. If Desktop is running, allow a normal close and restart, or close it yourself and retry. The blue outline marks the selection, and **Current** marks the active profile.
+4. **Continue.** Reopen an existing chat. If a previous switch hid it or produced an `encrypted_content` or `item_id` error, finish any tasks, close Codex and choose **Repair chats**. Retry the original chat after restart. You do not need to switch accounts again.
 
-Recovery stores only the old header and the intended settings append for these files. If the header cannot fit a provider name, the app first tries to reuse an equivalent safe generation; otherwise it creates one immutable generation with 512 bytes of header space for future switches. Unsupported histories retain the compatible copy path. Existing generations and archives remain available.
+Use **中文** or **English** in the header to change the interface language. The choice is saved for the current Codex home.
 
-API authentication comparisons now ignore incidental fields when the same key and compatible auth mode are active. ChatGPT token refresh no longer causes a false account change, and current usable tokens are saved before leaving an account. Legacy history caches are left alone when their byte offsets have not changed.
+### What's new in v1.5.1
 
-Switching now does only the work needed for the selected profile:
+- **Compressed chats.** The switcher follows an indexed `.jsonl` path when only the corresponding `.jsonl.zst` exists. Repair also fixes stale provider headers for the current provider.
+- **Safer recovery.** If a compressed conversation was reopened or changed after an interrupted replacement, recovery stops rather than overwriting newer content. Keep the recovery directory if prompted.
+- **Key recovery.** A missing or unreadable API key no longer blocks other profiles. Select the affected profile, choose **Edit**, re-enter the key, save and switch.
+- **Desktop UI.** A running indicator, clearer selection, scrollable details and version label make it easier to check the target before switching.
 
-- Selecting an already active profile does not rewrite files, create a backup, or close/restart Codex. TOML/JSON formatting differences do not count as changes.
-- Model-only changes leave conversation histories alone. Credential/endpoint/provider changes also check encrypted reasoning, even when the provider ID matches; databases are still unchanged when routing matches.
-- Routing synchronization selects indexed, unarchived conversations with a different provider. Reasoning checks additionally follow required ancestors. Archives and unrelated copies are skipped.
-- New switches retain one recovery point at `auth-switcher/backups/latest`. Configuration and authentication are each copied at most once, and only if changed. Databases are backed up only before a required database update.
-- An interrupted operation is recovered automatically with Codex closed when its journal and recovery sources are usable. Existing backups from older versions are checked once on upgrade and left in place.
-- Normal status messages focus on continuing conversations. Recovery paths and synchronization counts are available under Details. Closing Codex now waits for a normal exit; a timeout asks for manual closure instead of killing the process.
+### Scope and privacy
 
-### Conversation continuity
+- Requires local file-based Codex authentication (`cli_auth_credentials_store = "file"`) and, for API profiles, a compatible **Responses** endpoint. The app restores saved local credentials. It does not automate web login or transfer quotas. Expired credentials may require signing in again.
+- A switch applies to **indexed, unarchived local chats** in the selected home. It does not isolate chats by account, sync machines or manage cloud-only conversations. Archived chats keep their original provider. Unarchive in Codex first if you want to switch one of them.
+- **Use only trusted providers.** When you continue a conversation, Codex can send existing context to the selected endpoint. That provider must support the model and tools you use.
+- Saved API keys and ChatGPT login snapshots use Windows DPAPI for the current user. Live `auth.json`, recovery files and old backups can contain readable credentials or conversation data. Never upload them with an issue.
 
-The switcher now follows SQLite's selected history path instead of scanning every active copy. A reverted thread can have many files sharing the same logical ID; those are not necessarily duplicates and are no longer rejected just because their first metadata IDs match.
+### What the switcher changes
 
-Compatible paginated histories keep the same physical file on provider changes. Routing headers and detached reasoning records keep their exact byte lengths; message/tool records stay byte-identical, and a new complete settings event selects the provider. If a new generation is needed to reserve header space or handle an unsupported layout, Codex materializes its cache on resume; a read before that first resume can return an empty turn list. The logical conversation ID remains the same. Required inherited-history prefixes may be repaired, but unrelated copies and archives are not rewritten.
+The switcher uses `CODEX_HOME` (default `%USERPROFILE%\.codex`) and honors `sqlite_home` / `CODEX_SQLITE_HOME`. It is **not an authentication-only file swap**. Codex filters chats by provider, so the switcher may also update local routing and replay records.
 
-Archived conversations are now skipped. Duplicate IDs, invalid JSONL, or compressed files inside `archived_sessions` no longer block an ordinary switch. Archive files, archived thread rows, and their cache offsets remain unchanged. To continue an archived conversation on a new provider later, unarchive it in Codex and switch again.
+| Location | Behavior |
+| --- | --- |
+| `config.toml`, `auth.json` | Apply the selected credentials and managed model settings. A custom provider gets its own section. The built-in `openai` provider uses `openai_base_url`. ChatGPT restores the official route. Switching can clear a legacy user-level `OPENAI_BASE_URL` override. |
+| `auth-switcher/` | Holds profiles, language settings, current selection and recovery data. |
+| `state_5.sqlite`, `sessions/` | Synchronize the provider and, if a paginated file must grow, its active path. Preserve logical chat IDs and visible messages. Older layouts may require matching byte-offset updates in `thread_history_1.sqlite`. |
+| `archived_sessions/`, `session_index.jsonl`, sidebar state | Not rewritten by the switcher. |
 
-The provider name you enter is now the actual Codex provider ID. The old compatibility flag no longer silently forces it to `openai`.
+<details>
+<summary>History compatibility, storage and interrupted switches</summary>
 
-Codex filters its default thread list by provider and can restore the provider saved with a conversation. Conversations saved under a different provider could disappear from the list or resume with an old route. The app synchronizes the routing metadata of conversations that need to follow the selected provider.
+- Compatible plain paginated histories use a fixed-width header and an appended settings event. Compressed routing updates are streamed to a temporary file. In-place compressed replacements retain the original compressed file in the recovery point. When paginated records must grow, the old generation is retained for forks. Large histories can take additional time and disk space. Do not delete old history files manually.
+- When an account, key, endpoint or provider changes, the switcher can detach incompatible opaque reasoning from replay, retaining visible summaries, messages and tool records. It follows required inherited prefixes and keeps opaque compaction and encrypted messages/tools. A model-only change or a normal token refresh for the same recognized account does not trigger this reset.
+- A matching active profile with no pending work does not require a restart. **Repair chats** runs even on the current profile, keeps the account/configuration and leaves the last recovery point intact when nothing needs fixing.
+- The latest recovery point lives in `CODEX_HOME/auth-switcher/backups/latest`. During preparation the previous point stays available while `pending` holds the new journal. An interrupted operation can be recovered on the next switch with Codex closed. Unclear dependencies, missing backups, locked files or conflicting changes can block recovery. Keep the backups and the error details.
+- Indexed histories use the current `state_5.sqlite` layout. Unknown state versions, linked paths and missing, ambiguous or archived parent histories can block a switch. Without the state index, support is limited to unambiguous legacy histories. A new paginated generation may populate its cache only on first resume.
 
-The operation preserves message content, logical thread IDs, titles, timestamps, and pinned/section placement. It covers indexed unarchived histories and their routing. Archives are excluded.
+</details>
 
-## Usage
-
-1. For a ChatGPT account, sign in normally in Codex, then open the switcher or click Refresh. Save/capture the account before logging into another one.
-2. For an API profile, enter its name, provider ID (for example `crs` or `my-provider`), base URL, model, and API key.
-3. Finish running Codex tasks. Select a profile and click Switch. You can let the app close and restart Codex Desktop; separately running Codex CLI tasks must also be closed.
-4. Open an existing conversation and continue. Its provider follows the selected account/API automatically.
-
-For a custom provider the config uses `model_provider = "my-provider"` and `[model_providers.my-provider]`. If you explicitly enter `openai`, the built-in provider and `openai_base_url` are used. ChatGPT snapshots return to the official built-in OpenAI route.
-
-Old profiles remain usable. There is no need to recreate them: provider identity is recalculated using the saved name, endpoint, and key. Continuity is checked automatically; synchronization runs only when needed.
-
-## Data handling and backups
-
-The app resolves `CODEX_HOME` (default: `%USERPROFILE%/.codex`) and the configured `sqlite_home` / `CODEX_SQLITE_HOME`.
-
-It updates:
-
-- Authentication and managed model-routing settings in `config.toml` and `auth.json`.
-- `threads.model_provider` and, when a fallback generation is needed, the selected `rollout_path` in `state_5.sqlite`.
-- The first provider header plus an appended settings event in compatible paginated rollouts. Existing history byte boundaries and message records remain stable.
-- Provider fields in a new immutable paginated generation when fixed-width routing is unavailable; the old file and physical cache remain available.
-- Provider fields in indexed legacy JSONL files, with matching physical-rollout projection and turn-boundary offsets adjusted together.
-
-Message records are preserved byte-for-byte. History-cache messages/turns, `session_index.jsonl`, and desktop global/sidebar state are not rewritten. TOML changes preserve unrelated settings, multiline instructions, comments, and custom provider headers.
-
-The latest completed switch/repair has one recovery point at `CODEX_HOME/auth-switcher/backups/latest`. It contains changed files/databases, small routing recovery records and compressed changed reasoning records, rather than whole paginated chat backups. SQLite snapshots include uncheckpointed WAL data. A credential-only change also records reasoning changes if necessary, but does not create database backups when routing is unchanged. Compressed histories are recompressed using a temporary replacement; uncompressed byte boundaries remain stable.
-
-During a switch, `backups/pending` holds its prepared files and recovery journal while the previous recovery point remains available. Success replaces `latest`; an interrupted directory rotation is finished on the next switch. Failed writes restore the affected files/databases and remove only newly created replacement rollouts. With Codex closed, a usable unfinished journal is recovered automatically before retrying. Missing recovery sources or ambiguous old interrupted operations still produce a specific error and retain their recovery data.
-
-Backup paths in journals are relative to the recovery point; `existed: false` identifies a newly created target. Routing-patch journals record the original header and file length plus the intended replacement header and append. Partial writes can be restored, but independently added content is never truncated. New fallback generations also carry an expected length and SHA-256 so recovery does not delete a generation that has since changed. Older journals remain compatible. Old timestamp directories and user-created checkpoints are preserved on upgrade. Their top-level journals are inspected once, not recursively on every switch. The one-point retention policy applies to new switches; it does not delete pre-upgrade backups.
-
-ChatGPT snapshots and API keys stored in profiles use Windows DPAPI for the current user. Recovery backups contain credentials and conversation metadata/data; keep them private. Routine supported paginated switches append only small settings records. A fallback can still retain a full rollout generation and its rebuilt cache, particularly the first time header space is needed. Do not manually remove old rollouts: another conversation or archive may reference them.
-
-## Supported configuration and limits
-
-- Windows 10/11 x64; file-based Codex authentication (`cli_auth_credentials_store = "file"` or the current file default).
-- OpenAI-compatible Responses endpoints. Custom profiles use the saved API key via `auth.json`.
-- Current `state_5.sqlite` and JSONL rollouts. Reasoning repair also supports Zstandard histories; compressed provider-routing rewrites remain unsupported. Unrecognized database versions, linked paths, invalid files and locked databases produce an error instead of a partial switch.
-- Unarchived local conversations in the selected Codex home follow the selected provider. Archived conversations keep their original route. This is not per-thread provider isolation.
-- With a state DB, unindexed files are left alone. Without a DB, only unambiguous legacy histories are supported; a history cache without its state index or a paginated file without an index is rejected.
-- Config-profile or managed-policy overrides must agree with the selected route. Cloud-only chats and remote-host state are outside this local switcher's scope.
-- The selected backend must support the conversation's model/tools. Expired account credentials may require normal sign-in. Continuity does not grant models or capabilities unavailable on the selected backend.
+<details>
+<summary>Build from source and run isolated checks</summary>
 
 ## Build and verify
 
@@ -99,10 +76,10 @@ Requirements: .NET 8 SDK; Inno Setup 6 for the installer.
 
 ```powershell
 dotnet test .\CodexAuthSwitcher.sln -c Release
-powershell -NoProfile -ExecutionPolicy Bypass -File .\publish.ps1 -Configuration Release
+powershell -NoProfile -ExecutionPolicy Bypass -File .\publish.ps1 -Configuration Release -SkipTests
 ```
 
-Outputs: `artifacts/publish/win-x64/CodexAuthSwitcher.exe` and `artifacts/installer/CodexAuthSwitcher-Setup-1.5.0.exe`.
+Outputs: `artifacts/publish/win-x64/CodexAuthSwitcher.exe` and `artifacts/installer/CodexAuthSwitcher-Setup-1.5.1.exe`.
 
 The regression suite uses real SQLite databases and JSONL histories to test provider round-trips, message preservation, archive/sidebar metadata, WAL backups, rollback, quoted provider names, and Windows canonical paths. It also checks read-only no-op switching, credential/settings changes with locked histories, recovery-point rotation, automatic crash recovery, and reactivated archived conversations.
 
@@ -119,74 +96,71 @@ python .\tools\ContinuitySmoke\verify.py
 
 The smoke test prints its temporary directory for inspection. Six provider switches include real resumes and stable paginated generation counts. `python tools/ContinuitySmoke/verify_reasoning.py` reproduces encrypted-reasoning rejection and verifies successful repaired turns and tool context in the original and a native fork, using fake credentials and a local Responses server. Encrypted-reasoning tests use Desktop backend 0.167.0-alpha.4.1; earlier routing tests also cover CLI 0.118.0 and Desktop 0.154.0-alpha.6.2 / 0.162.0-alpha.2. Loopback tests validate request construction, not a real provider's ciphertext authentication.
 
-[Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+</details>
 
 ---
 
 ## 简体中文
 
-Codex Auth Switcher 是 Windows 上的 Codex 账号/API 切换工具，核心功能是切换后继续使用同一批本地对话。
+Codex Auth Switcher 是一款独立开源的 Windows 工具，适合在同一台电脑、同一个 Codex 目录下使用多个 ChatGPT 账号或 API 的用户。切换后可以打开原来的本地会话继续工作。
 
-### 下载
+### 下载与升级
 
-[下载最新版安装包或便携版](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/latest)。
+| Windows 10/11 x64 | 使用方式 |
+| --- | --- |
+| [下载安装包 v1.5.1](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/download/v1.5.1/CodexAuthSwitcher-Setup-1.5.1.exe) | 推荐。双击安装，添加开始菜单入口，可选桌面快捷方式，支持卸载。 |
+| [下载便携版 v1.5.1](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/download/v1.5.1/CodexAuthSwitcher-1.5.1-win-x64.zip) | 解压后运行 `CodexAuthSwitcher.exe`，无需安装。 |
+| [下载 SHA-256 校验清单](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/download/v1.5.1/SHA256SUMS-1.5.1.txt) | 在 PowerShell 中用 `Get-FileHash` 计算下载文件的哈希值，再与清单中的同名文件对照。 |
 
-### v1.5.0 修复了什么
+两个版本均内置 .NET 运行时，需另行安装 Codex。请从 [GitHub Releases](https://github.com/letdanceintherain/Codex-Auth-Switcher/releases/latest) 下载安装包或便携版，不要下载 GitHub 自动生成的 **Source code** 源码包。当前程序和安装包未做代码签名。
 
-- 修复从 krill 等中转切回 ChatGPT 后的加密推理 `item_id` 校验报错。跨账号、密钥、接口或模型商切换时，自动隔离旧加密推理状态；聊天正文、工具调用和结果、对话 ID、字节位置保留。
-- 增加 **“修复续聊”**：适用于已经切换、但原线程无法继续回复的情况。先结束任务并关闭 Codex，点击一次即可；不需要来回切账号，不改当前配置。修复后重新打开原对话重试。
-- 支持普通 JSONL、压缩 `.jsonl.zst` 及分支引用的父历史，只保存改动记录的压缩恢复数据，不重新备份整份聊天。没有新加密推理时，再点修复不会新增恢复点。
-- 归档和无关副本仍不处理。遇到缺失、歧义或归档父历史会在修改前提示。压缩摘要、加密消息和加密工具记录可能包含唯一上下文，因此不会被当成推理记录清除。
-- 重置的是不可可靠跨接口复用的内部推理状态，不是可见聊天内容。相同账号的正常令牌刷新、只修改模型，不会触发该重置。
+**旧版升级**：退出切换器，运行安装包覆盖原安装目录，或替换便携版程序。使用原 Windows 用户和原 `CODEX_HOME` 即可沿用已有配置。打开后确认右下角显示 **v1.5.1**。便携版只免安装，不会把登录凭据一起带到其他电脑。
 
-### 保留的 v1.4.0 路由改进
-
-- 常用的分页聊天切换不再整份复制历史文件：只等长更新开头的模型商记录，再追加一条完整的原生设置记录。恢复对话或产生新消息后，仍可继续使用同一份文件。
-- 这类文件只保存原始头部、原文件长度与本次追加记录用于恢复，避免为了切换反复备份聊天正文。
-- 头部空间不足时，先寻找可安全复用的同内容历史；否则生成一份预留 512 字节头部空间的新历史，便于之后直接切换。不兼容的历史仍使用原有副本方式。
-- 同一 API 密钥不再因认证文件中的附加字段被当成新配置；同一 ChatGPT 账号刷新令牌后，也不会被误判成账号切换，离开账号前会保存当前有效令牌。
-- 旧格式历史的缓存位置没有改变时，不再备份或写入对应缓存数据库。
-
-继续保留此前的简化行为：
-
-- 当前配置已启用时直接提示，无文件改写、无备份，也不关闭或重启 Codex；忽略配置文件的排版差异。
-- 只修改模型时不处理历史；更换密钥、账号或接口时也检查加密推理兼容性。路由一致时仍不备份数据库。
-- 用只读索引找出需要更新模型商的未归档对话；推理兼容检查还会跟踪必要的父历史。归档和无关副本跳过处理。
-- 新切换只保留一个恢复点，配置和认证不重复备份，数据库仅在需要修改时备份。
-- 关闭 Codex 后，能够根据完整恢复数据处理的中断会自动恢复，再继续切换。
-- 正常提示只显示切换结果，备份路径与同步数量放到“详细信息”。自动关闭超时会提示手动关闭，不再强制结束进程。
-
-### 保留的会话连续性功能
-
-- 按数据库记录的当前历史路径同步，不再把回退/分叉产生的旧文件误判为重复会话。
-- 兼容的分页历史保留原文件路径，等长更新路由并追加设置；原消息、历史字节边界与继承关系保留，对话 ID 不变。需要兼容副本时保留旧文件和缓存。
-- 区分对话 ID 与实际历史文件 ID，旧格式历史的缓存游标与对话轮次边界一并校正。
-- 默认跳过归档目录，解决多个归档文件共用会话 ID 导致切换失败的问题。归档文件、数据库记录和缓存位置保持不变，不删除或合并历史。
-- 填写的模型商名称会直接生效，不再被旧版兼容选项强制改成 `openai`。
-- 切换时自动同步已有对话保存的模型商标记，解决切换后历史列表缺失、继续对话仍使用旧模型商的问题。
-- 同步未归档的本地对话，保留正文、对话 ID、标题、时间、置顶和分组；不再同步归档对话。
-- 同步前备份；写入失败时回滚。处理了 Windows 特殊路径、聊天缓存读取位置和旧版配置迁移。
-- 模型商名称支持中文、空格、点号；保留其他 Codex 配置和多行指令。
+![中文版界面示例，绿色当前标签表示正在使用的账号，蓝框表示准备切换的 API 配置](docs/screenshots/main-zh.png)
 
 ### 使用方法
 
-1. ChatGPT 账号：先在 Codex 正常登录，再打开切换器或点击刷新保存账号。登录其他账号前，先保存当前账号。
-2. API：填写配置名、模型商名称（例如 `crs`）、API 地址、模型和密钥。
-3. 结束正在执行的任务，选择配置并切换。可以自动关闭并重启桌面端；单独运行的 Codex CLI 也需要退出。
-4. 打开原有对话继续聊天，无须手动统一模型商名称。
+1. **收录 ChatGPT 账号**。首次在 Codex 中手动登录，打开切换器或点击 **刷新**。新账号会自动保存，已识别的账号会更新原快照。确认配置列表出现 **当前** 标记，再去登录下一个账号。也可以点击 **保存 ChatGPT 快照** 手动命名。
+2. **添加 API**。点击 **新建 API 配置**，填写名称、提供商 ID（如 `my-provider`）、可信的接口地址、可用模型和密钥。保存前核对接口地址。保存只会建档，切换时才会写入 Codex 配置，无需手动编辑文件。
+3. **切换配置**。先完成正在运行的任务，退出单独运行的 Codex CLI。蓝框表示选中项，绿色 **当前** 表示正在使用的配置。确认目标后点击 **切换到选中配置**。若桌面端仍在运行，可允许自动关闭并重启，或自行关闭后重试。
+4. **继续原对话**。重新打开原会话即可。如果旧版切换后对话消失，或出现 `encrypted_content`、`item_id` 报错，请结束任务、关闭 Codex，点击 **修复续聊**。重启后再打开原对话，不用来回切换账号。
 
-旧配置无需重建。升级后选择原来的配置切换一次，即会使用保存的模型商名称并同步历史对话。切回 ChatGPT 时恢复官方 OpenAI 路由。
+右上角可切换 **中文** 和 **English**，程序会记住当前 Codex 目录的语言选择。
 
-### 数据与备份
+### v1.5.1 更新
 
-程序使用同一个 `CODEX_HOME`，并遵守 `sqlite_home` 配置。只保存确实改动的配置、认证、数据库及推理记录恢复数据。跨账号或接口时，即使路由相同，也会检查加密推理；没有这类记录就不改历史。兼容的分页历史只保存路由小记录和发生改动的推理记录；旧格式文件仍先备份再更新。压缩历史用临时文件重压缩，解压后的字节边界不变。头部容量不足或路由布局不兼容时，仍可能生成新历史副本。不会删除原有聊天或改写消息正文。
+- **压缩会话**：索引指向 `.jsonl`、磁盘仅有 `.jsonl.zst` 时也能同步。修复续聊还会检查当前提供商下遗留的错误会话标记。
+- **中断恢复**：若压缩会话在中断后被重新打开或另有改动，恢复时会停止覆盖，保护新增内容。遇到冲突请保留恢复目录。
+- **密钥失效**：单个 API 密钥丢失或无法解密时，其他配置仍可使用。选中异常配置，点 **编辑**，重新输入密钥并保存后即可切换。
+- **界面改进**：增加运行状态灯、选中高亮、可滚动的详情区及右下角版本号。
 
-新版本的恢复点固定在 `CODEX_HOME/auth-switcher/backups/latest`。切换期间用 `pending` 保存本次准备的数据，成功后替换上一次恢复点，失败时保留恢复所需的数据。旧版本的时间戳备份及手动检查点保留，不会在升级时自动删除；新切换不再持续增加时间戳目录。
+### 适用范围与隐私
 
-如果电脑或程序在切换途中退出，下次切换会在 Codex 关闭后根据未完成的日志自动恢复，再执行切换。缺失恢复文件、多个旧版中断操作等无法确定恢复方式的情况，仍会保留数据并显示具体错误。旧版本的日志仅在升级后首次切换检查一次，平时不再递归扫描历史备份。
+- 需要 Codex 使用文件认证存储（`cli_auth_credentials_store = "file"`），API 需兼容 **Responses** 接口。切换器恢复已保存的登录状态，不自动操作网页登录，不转移额度。登录过期后请重新登录。
+- 切换作用于当前目录中已索引、未归档的本地会话。不同账号之间不做对话隔离，不跨设备同步，不处理仅存于云端的对话。归档会话保留原提供商，如需切换请先在 Codex 中取消归档。
+- **只使用可信接口**。继续旧对话时，Codex 可能将已有上下文发给选中的提供商。请先确认目标服务支持需要的模型和工具。
+- 保存到配置中的 ChatGPT 登录凭据和 API 密钥使用当前用户的 Windows DPAPI 加密。实际使用的 `auth.json`、恢复点及历史备份可能含可读凭据或聊天内容，反馈问题时请勿上传。
 
-恢复点可能包含聊天和认证信息，请妥善保管。新版本不会自动清理此前生成的聊天副本和旧备份：这些文件可能仍被其他对话或归档引用。兼容的分页聊天在常用切换中只增加小型设置记录，首次预留头部空间或不兼容布局仍可能增加完整副本和缓存。
+### 文件与备份
 
-当前支持 Windows x64、file 认证存储、Responses 接口和 `state_5.sqlite`。推理修复支持 JSONL 及 `.jsonl.zst`，压缩文件的模型商路由改写仍受原有限制。未知数据库版本、路径链接、文件损坏、缺失父历史或锁定会阻止操作。归档、云端或远程主机对话不在同步范围内；活动对话依赖归档父历史时，也会停止并提示，不擅自修改归档。
+程序读取 `CODEX_HOME`（默认 `%USERPROFILE%\.codex`），并遵守 `sqlite_home` 或 `CODEX_SQLITE_HOME` 设置。Codex 会按提供商筛选历史，因此切换器除了替换认证配置，还可能同步本地会话的提供商和续聊记录。
 
-模型商本身仍需要支持对话使用的模型和工具；过期账号可能需要重新登录。构建与隔离测试方法见上方英文说明。
+| 位置 | 处理方式 |
+| --- | --- |
+| `config.toml`、`auth.json` | 应用认证和受管理的模型配置。自定义提供商使用独立配置段，内置 `openai` 使用 `openai_base_url`。切回 ChatGPT 时恢复官方路由。切换时可能清除旧的用户级 `OPENAI_BASE_URL` 覆盖值。 |
+| `auth-switcher/` | 保存账号配置、语言偏好、当前选择和恢复数据。 |
+| `state_5.sqlite`、`sessions/` | 同步提供商，分页记录需要扩展时更新活动文件路径。保留会话 ID 和可见消息。旧格式可能还需校正 `thread_history_1.sqlite` 中的字节位置。 |
+| `archived_sessions/`、`session_index.jsonl`、侧栏状态 | 切换器不改写这些内容。 |
+
+<details>
+<summary>历史兼容、磁盘占用与中断恢复</summary>
+
+- 兼容的普通分页历史只等长更新头部并追加设置记录。压缩历史通过临时文件流式处理，原位替换时在恢复点保留原压缩文件。分页记录需要扩展时，保留原文件供分支引用。历史较多时可能需要额外时间和磁盘空间，请勿手动删除旧历史。
+- 跨账号、密钥、接口或提供商时，程序会隔离不能复用的加密推理状态，保留可见摘要、消息和工具记录，并按需处理分支引用的父历史。仅修改模型、同一账号正常刷新令牌不会触发该重置。
+- 已启用且无需同步的配置不需要重启。**修复续聊** 可以在当前配置上执行，不切换账号。没有需要修复的记录时不会替换原恢复点。
+- 最近一次恢复点位于 `CODEX_HOME/auth-switcher/backups/latest`。切换时 `pending` 暂存新数据和日志，成功后替换上一恢复点。异常中断后，下次操作会尝试在 Codex 关闭时恢复。遇到文件锁定、缺失备份或独立修改，请保留备份和错误信息。
+- 当前支持 `state_5.sqlite`。未知数据库版本、链接路径或缺失、重复、已归档的父历史可能导致操作停止。没有索引时只支持归属明确的旧格式历史。新分页文件可能要在第一次恢复对话时才会生成缓存。
+
+</details>
+
+[完整更新记录](CHANGELOG.md) · [MIT 许可证](LICENSE) · [反馈问题](https://github.com/letdanceintherain/Codex-Auth-Switcher/issues)

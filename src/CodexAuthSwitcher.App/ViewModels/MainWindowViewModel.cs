@@ -61,7 +61,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         NewApiProfileCommand = new AsyncRelayCommand(CreateApiProfileAsync, () => !IsBusy);
         EditSelectedProfileCommand = new AsyncRelayCommand(EditSelectedProfileAsync, () => !IsBusy && SelectedProfile?.Summary.Kind == ProfileKind.ApiKey);
         DeleteSelectedProfileCommand = new AsyncRelayCommand(DeleteSelectedProfileAsync, () => !IsBusy && SelectedProfile is not null);
-        SwitchSelectedProfileCommand = new AsyncRelayCommand(() => SwitchSelectedProfileAsync(), () => !IsBusy && SelectedProfile is not null);
+        SwitchSelectedProfileCommand = new AsyncRelayCommand(() => SwitchSelectedProfileAsync(), () => !IsBusy && SelectedProfile?.Summary.NeedsApiKey == false);
         RepairHistoryCommand = new AsyncRelayCommand(() => SwitchSelectedProfileAsync(repair: true), () => !IsBusy);
         SetChineseCommand = new RelayCommand(() => SetLanguage(AppLanguage.ZhCn), () => !_localizationService.IsChineseSelected);
         SetEnglishCommand = new RelayCommand(() => SetLanguage(AppLanguage.EnUs), () => !_localizationService.IsEnglishSelected);
@@ -174,7 +174,8 @@ public sealed class MainWindowViewModel : ViewModelBase
     public bool IsChineseSelected => _localizationService.IsChineseSelected;
     public bool IsEnglishSelected => _localizationService.IsEnglishSelected;
     public string CurrentAuthDisplayText => _localizationService[$"AuthMode.{CurrentAuthMode.ToLowerInvariant()}"];
-    public string DesktopCodexStatusText => _localizationService.Format("Card.Running", IsCodexRunning);
+    public string DesktopCodexStatusText => _localizationService[IsCodexRunning ? "Card.Running" : "Card.Stopped"];
+    public string VersionText => "v" + typeof(MainWindowViewModel).Assembly.GetName().Version?.ToString(3);
     public string ModelProviderDisplayText => _localizationService.Format("Card.Provider", ModelProvider);
     public string ModelDisplayText => _localizationService.Format("Card.Model", Model);
     public string CurrentProfileDisplayName => string.IsNullOrWhiteSpace(_currentProfileName)
@@ -275,7 +276,8 @@ public sealed class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        var existing = _switcherService.LoadApiProfile(SelectedProfile.Name);
+        var name = SelectedProfile.Name;
+        var existing = await RunBusyAsync(() => Task.Run(() => _switcherService.LoadApiProfileForEdit(name)));
         if (existing is null)
         {
             _dialogService.ShowError(

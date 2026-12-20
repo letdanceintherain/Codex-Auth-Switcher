@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1 - 2026-12-20
+
+- Follow indexed Zstandard histories when Codex stores a logical `.jsonl` path but only `.jsonl.zst` exists. **Repair chats** also corrects stale provider headers left by earlier switches without changing accounts.
+- Stream compressed routing updates. Keep a compressed backup for in-place replacements, preserve the old generation if paginated records grow, and refuse to overwrite a reopened or independently changed compressed conversation during recovery.
+- Isolate unreadable Windows-protected API keys. Affected profiles stay editable but cannot be applied until a new key is saved.
+- Refresh the bilingual desktop UI with a running indicator, clearer selection, scrollable details and a version label. Package the self-contained executable without debug symbols and create optional shortcuts on the current user's desktop.
+- Verified compressed default-list visibility and resume with synthetic conversations on the Codex Desktop backend `0.179.0-alpha.5.1`.
+
 ## 1.5.0 - 2026-11-12
 
 - Fix cross-provider encrypted reasoning replay that can cause `invalid_encrypted_content` / `Encrypted content item_id did not match the target item id`. On a real credential/endpoint/provider boundary, detach opaque reasoning from model replay while retaining visible summaries, messages, tool calls/results, identities, ordinals and byte boundaries.

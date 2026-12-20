@@ -145,6 +145,9 @@ public sealed class CodexAuthSwitcherService
         return _profileStore.LoadApiProfile(profileName);
     }
 
+    public ApiProfileSpec? LoadApiProfileForEdit(string profileName) =>
+        _profileStore.LoadApiProfile(profileName, forEditing: true);
+
     public void CaptureCurrentChatGptSnapshot(string profileName)
     {
         EnsureConfigExists();
@@ -312,7 +315,7 @@ public sealed class CodexAuthSwitcherService
         recovery.Prepare(EnsureCodexClosed);
         var count = ThreadContinuityService.Switch(_profileStore.CodexHomePath, File.ReadAllText(ConfigPath),
             File.ReadAllText(AuthPath), recovery.PendingPath, EnsureCodexClosed, synchronizeThreads: false,
-            detachEncryptedReasoning: true);
+            detachEncryptedReasoning: true, repairIndexedRouting: true);
         if (count == 0)
         {
             recovery.Prepare(EnsureCodexClosed);

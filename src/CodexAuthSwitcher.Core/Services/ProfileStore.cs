@@ -111,7 +111,21 @@ public sealed class ProfileStore
         throw new InvalidOperationException("Unable to allocate a unique profile name.");
     }
 
-    public ApiProfileSpec? LoadApiProfile(string profileName)
+    private string? ReadApiKey(string profilePath, out bool legacy)
+    {
+        var path = Path.Combine(profilePath, SecretFileName);
+        legacy = !File.Exists(path);
+        if (legacy) return TryReadApiKeyFromAuthJson(Path.Combine(profilePath, AuthSnapshotFileName));
+        try { return _secretStore.LoadSecret(path); }
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException
+                                   or IOException or UnauthorizedAccessException)
+        {
+            // DPAPI blobs from a different Windows account cannot be decrypted here.
+            return null;
+        }
+    }
+
+    public ApiProfileSpec? LoadApiProfile(string profileName, bool forEditing = false)
     {
         var profilePath = GetProfilePath(profileName);
         var metadata = LoadMetadata(profilePath);
@@ -126,10 +140,9 @@ public sealed class ProfileStore
             return null;
         }
 
-        var secretPath = Path.Combine(profilePath, SecretFileName);
-        var apiKey = File.Exists(secretPath)
-            ? _secretStore.LoadSecret(secretPath)
-            : TryReadApiKeyFromAuthJson(Path.Combine(profilePath, AuthSnapshotFileName)) ?? string.Empty;
+        var apiKey = ReadApiKey(profilePath, out _) ?? string.Empty;
+        if (!forEditing && string.IsNullOrWhiteSpace(apiKey))
+            throw new InvalidOperationException($"Edit '{profileName}' and re-enter its API key before switching.");
 
         var useOpenAiThreadView = metadata.UseOpenAiThreadView
             ?? (!string.IsNullOrWhiteSpace(metadata.Provider)
@@ -368,7 +381,6 @@ public sealed class ProfileStore
 
         var kind = ParseKind(metadata.Kind ?? metadata.Mode);
         string? apiKey = null;
-        var legacyAuthPath = Path.Combine(profilePath, AuthSnapshotFileName);
         var isLegacyPlaintext = false;
 
         string? email = metadata.Email;
@@ -378,16 +390,9 @@ public sealed class ProfileStore
 
         if (kind == ProfileKind.ApiKey)
         {
-            var secretPath = Path.Combine(profilePath, SecretFileName);
-            if (File.Exists(secretPath))
-            {
-                apiKey = _secretStore.LoadSecret(secretPath);
-            }
-            else if (File.Exists(legacyAuthPath))
-            {
-                apiKey = TryReadApiKeyFromAuthJson(legacyAuthPath);
-                isLegacyPlaintext = !string.IsNullOrWhiteSpace(apiKey);
-            }
+            apiKey = ReadApiKey(profilePath, out var legacy);
+            isLegacyPlaintext = legacy && !string.IsNullOrWhiteSpace(apiKey);
+            if (string.IsNullOrWhiteSpace(apiKey)) identityFingerprint = null;
 
             apiHost ??= TryGetHost(metadata.BaseUrl);
             // v1.1 fingerprints used the forced "openai" ID. Derive identity from
@@ -425,6 +430,7 @@ public sealed class ProfileStore
             ApiHost = apiHost,
             Model = metadata.Model,
             ApiKeyMask = string.IsNullOrWhiteSpace(apiKey) ? null : MaskSecret(apiKey),
+            NeedsApiKey = kind == ProfileKind.ApiKey && string.IsNullOrWhiteSpace(apiKey),
             IdentityFingerprint = identityFingerprint,
             UpdatedAt = metadata.UpdatedAt ?? metadata.CreatedAt ?? Directory.GetLastWriteTimeUtc(profilePath),
             IsAutoCaptured = metadata.IsAutoCaptured ?? false,

@@ -11,6 +11,7 @@ public sealed class ProfileSummary
     public string? ApiHost { get; init; }
     public string? Model { get; init; }
     public string? ApiKeyMask { get; init; }
+    public bool NeedsApiKey { get; init; }
     public string? IdentityFingerprint { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
     public bool IsAutoCaptured { get; init; }

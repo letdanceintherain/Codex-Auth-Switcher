@@ -17,6 +17,10 @@ namespace CodexAuthSwitcher.Core.Services;
 /// </summary>
 internal static class ThreadContinuityService
 {
+    private static readonly JsonSerializerOptions CompactJson = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
     private sealed record FileChange(string Path, string Staged, string Backup, bool Existed,
         long? ExpectedLength = null, string? ExpectedHash = null);
     private sealed record OffsetChange(long Start, long End, long Delta);
@@ -118,7 +122,7 @@ internal static class ThreadContinuityService
             {
                 var relative = System.IO.Path.GetRelativePath(codexHome, file.Target);
                 if (!relative.StartsWith("sessions" + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                    || !file.Target.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase))
+                    || !IsRollout(file.Target))
                     throw new IOException("Recovery target is outside the active conversation library.");
                 if (File.Exists(file.Target)) EnsureLocalRollout(codexHome, file.Target);
             }
@@ -157,6 +161,20 @@ internal static class ThreadContinuityService
         // flush final records. Reject additional content before restoring DBs.
         foreach (var patch in patches) FixedWidthRoutingService.ValidateRestore(patch);
         foreach (var patch in reasoningPatches) ReasoningCompatibilityService.ValidateRestore(patch);
+        foreach (var file in files.Where(file => ReasoningCompatibilityService.IsCompressed(file.Target)))
+        {
+            if (File.Exists(file.Target[..^4]))
+                throw new IOException("Codex has reopened a compressed conversation. Recovery will retain its newer uncompressed history.");
+            if (!file.Existed || !File.Exists(file.Target)) continue;
+            // Atomic replacement may not have happened at the time of interruption.
+            // Only the original bytes or this transaction's staged bytes are safe.
+            using var live = File.OpenRead(file.Target);
+            var hash = Convert.ToHexString(SHA256.HashData(live));
+            if (hash == file.ExpectedHash) continue;
+            using var backup = File.OpenRead(file.Backup);
+            if (hash != Convert.ToHexString(SHA256.HashData(backup)))
+                throw new IOException("Compressed conversation changed after switching. Recovery will not overwrite it.");
+        }
         foreach (var file in files.Where(file => !file.Existed))
             ValidateNewGeneration(file.Target, file.ExpectedLength, file.ExpectedHash);
         foreach (var database in databases)
@@ -188,7 +206,8 @@ internal static class ThreadContinuityService
     }
 
     public static int Switch(string codexHome, string configText, string authText, string backupPath,
-        Action? beforeApply = null, bool synchronizeThreads = true, bool detachEncryptedReasoning = false)
+        Action? beforeApply = null, bool synchronizeThreads = true, bool detachEncryptedReasoning = false,
+        bool repairIndexedRouting = false)
     {
         codexHome = NormalizePath(codexHome, Environment.CurrentDirectory);
         var provider = TomlOverlayService.TryReadScalar(configText, "model_provider") ?? "openai";
@@ -209,10 +228,17 @@ internal static class ThreadContinuityService
         var changedThreads = 0;
         try
         {
-            if (detachEncryptedReasoning)
-                reasoningPatches = ReasoningCompatibilityService.Prepare(
-                    FindReasoningHistory(codexHome, sqliteHome), backupDirectory);
-            if (synchronizeThreads)
+            var staleHeaders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var historyFiles = detachEncryptedReasoning
+                ? FindReasoningHistory(codexHome, sqliteHome, provider, staleHeaders)
+                : new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            // Compressed replacements detach reasoning in the same streaming pass.
+            // Only prepare sparse patches later for files that are not replaced.
+            reasoningPatches = ReasoningCompatibilityService.Prepare(historyFiles
+                .Where(item => !ReasoningCompatibilityService.IsCompressed(item.Key))
+                .ToDictionary(item => item.Key, item => item.Value), backupDirectory);
+            if (synchronizeThreads || (repairIndexedRouting && staleHeaders.Count > 0
+                                      && File.Exists(System.IO.Path.Combine(sqliteHome, "state_5.sqlite"))))
             {
                 var statePath = System.IO.Path.Combine(sqliteHome, "state_5.sqlite");
                 var historyPath = System.IO.Path.Combine(sqliteHome, "thread_history_1.sqlite");
@@ -239,7 +265,7 @@ internal static class ThreadContinuityService
                     while (reader.Read())
                     {
                         var id = reader.GetString(0);
-                        var path = reader.IsDBNull(1) ? null : NormalizePath(reader.GetString(1), codexHome);
+                        var path = reader.IsDBNull(1) ? null : ResolveRolloutPath(reader.GetString(1), codexHome);
                         if (path is not null) indexedOwners.TryAdd(path, id);
                         // Either the archive flag or archive directory is sufficient.
                         // Some older records can disagree after moves/restores.
@@ -248,7 +274,11 @@ internal static class ThreadContinuityService
                             if (path is not null) archivedPaths.Add(path);
                             continue;
                         }
-                        if (reader.IsDBNull(3) || reader.GetString(3) != provider)
+                        var matchesIndex = !reader.IsDBNull(3) && reader.GetString(3) == provider;
+                        // Older switches could change only SQLite, leaving a stale
+                        // compressed header. Repair must not migrate other providers.
+                        if ((synchronizeThreads && !matchesIndex)
+                            || (matchesIndex && path is not null && staleHeaders.Contains(path)))
                         {
                             activeIds.Add(id);
                             changedIds.Add(id);
@@ -284,9 +314,10 @@ internal static class ThreadContinuityService
                 {
                     if (canonicalId is not null && !changedIds.Contains(canonicalId)) continue;
                     EnsureLocalRollout(codexHome, path);
-                    if (!path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase))
+                    var compressed = ReasoningCompatibilityService.IsCompressed(path);
+                    if (!IsRollout(path))
                         throw new IOException($"Unsupported rollout format: {path}. No switch was applied.");
-                    if (canonicalId is not null)
+                    if (canonicalId is not null && !compressed)
                     {
                         var physicalId = ReadPhysicalRolloutId(path, canonicalId);
                         var patch = physicalId is null ? null
@@ -314,26 +345,34 @@ internal static class ThreadContinuityService
                         if (!legacyRolloutIds.Add(change.Id))
                             throw new IOException($"Duplicate session identity in local rollouts: {change.Id}. No switch was applied.");
                         if (change.Offsets.Count == 0) continue;
-                        if (change.IsPaginated)
+                        if (change.IsPaginated && (!compressed || change.Offsets.Any(offset => offset.Delta != 0)))
                         {
-                            FixedWidthRoutingService.ReserveHeaderSpace(staged, provider);
+                            if (!compressed) FixedWidthRoutingService.ReserveHeaderSpace(staged, provider);
                             // A new immutable rollout generation preserves every old
                             // cache and history_base reference, including archives.
                             var logicalId = Guid.Parse(canonicalId!).ToString();
                             var timestamp = DateTime.Now.ToString("yyyy-MM-ddTHH-mm-ss", CultureInfo.InvariantCulture);
                             var name = $"rollout-{timestamp}-{logicalId}_{Guid.NewGuid()}.jsonl";
-                            var replacement = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, name);
-                            if (File.Exists(replacement)) throw new IOException("The replacement rollout already exists.");
+                            var logicalPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, name);
+                            var replacement = compressed ? logicalPath + ".zst" : logicalPath;
+                            if (File.Exists(logicalPath) || File.Exists(logicalPath + ".zst"))
+                                throw new IOException("The replacement rollout already exists.");
                             using var prepared = File.OpenRead(staged);
                             files.Add(new FileChange(replacement, staged, path, false,
                                 prepared.Length, Convert.ToHexString(SHA256.HashData(prepared))));
-                            replacementPaths.Add(canonicalId!, replacement);
+                            replacementPaths.Add(canonicalId!, logicalPath);
                             continue;
                         }
-                        var fileBackup = System.IO.Path.Combine(backupDirectory, $"rollout-{files.Count}.jsonl");
+                        var fileBackup = System.IO.Path.Combine(backupDirectory, $"rollout-{files.Count}.jsonl" + (compressed ? ".zst" : ""));
                         File.Copy(path, fileBackup);
-                        files.Add(new FileChange(path, staged, fileBackup, true));
-                        rolloutChanges.Add(change);
+                        if (compressed)
+                        {
+                            using var prepared = File.OpenRead(staged);
+                            files.Add(new FileChange(path, staged, fileBackup, true,
+                                prepared.Length, Convert.ToHexString(SHA256.HashData(prepared))));
+                        }
+                        else files.Add(new FileChange(path, staged, fileBackup, true));
+                        if (!change.IsPaginated) rolloutChanges.Add(change);
                     }
                     finally
                     {
@@ -343,12 +382,12 @@ internal static class ThreadContinuityService
 
                 if (state is not null)
                 {
-                    if (activeIds.Count > 0) BackupDatabase(state);
+                    if ((synchronizeThreads && activeIds.Count > 0) || replacementPaths.Count > 0) BackupDatabase(state);
                     using var update = Command(state, "UPDATE threads SET model_provider = $provider, rollout_path = COALESCE($path, rollout_path) WHERE id = $id AND archived = 0 AND (model_provider IS NOT $provider OR $path IS NOT NULL)");
                     update.Parameters.AddWithValue("$provider", provider);
                     var idParameter = update.Parameters.Add("$id", SqliteType.Text);
                     var pathParameter = update.Parameters.Add("$path", SqliteType.Text);
-                    foreach (var id in activeIds)
+                    foreach (var id in activeIds.Where(id => synchronizeThreads || replacementPaths.ContainsKey(id)))
                     {
                         idParameter.Value = id;
                         pathParameter.Value = replacementPaths.TryGetValue(id, out var replacement) ? replacement : DBNull.Value;
@@ -409,15 +448,22 @@ internal static class ThreadContinuityService
                 }
             }
 
+            var replaced = files.Where(file => file.Existed).Select(file => file.Path)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            reasoningPatches.AddRange(ReasoningCompatibilityService.Prepare(historyFiles
+                .Where(item => ReasoningCompatibilityService.IsCompressed(item.Key) && !replaced.Contains(item.Key))
+                .ToDictionary(item => item.Key, item => item.Value), backupDirectory));
+
             // Legacy replacements already contain detached records and carry a
             // whole-file rollback. Do not also journal sparse offsets from their
             // old layout: routing may move those offsets in the replacement.
-            foreach (var patch in reasoningPatches.Where(patch => files.Any(file => file.Existed
-                         && string.Equals(file.Path, patch.Path, StringComparison.OrdinalIgnoreCase))).ToArray())
+            foreach (var patch in reasoningPatches.Where(patch => replaced.Contains(patch.Path)).ToArray())
             {
                 File.Delete(patch.RecoveryPath);
                 reasoningPatches.Remove(patch);
             }
+            var touchedHistories = files.Select(file => file.Path).Concat(patches.Select(patch => patch.Path))
+                .Concat(reasoningPatches.Select(patch => patch.Path)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             StageText(System.IO.Path.Combine(codexHome, "config.toml"), configText, backupDirectory, files);
             StageText(System.IO.Path.Combine(codexHome, "auth.json"), authText, backupDirectory, files);
             if (files.Count == 0 && patches.Count == 0 && reasoningPatches.Count == 0 && changedThreads == 0)
@@ -451,7 +497,7 @@ internal static class ThreadContinuityService
                 database.Committed = File.Exists(database.Backup);
             }
             WriteJournal("complete");
-            return Math.Max(Math.Max(changedThreads, rolloutChanges.Count), reasoningPatches.Count);
+            return Math.Max(changedThreads, touchedHistories);
         }
         catch (Exception error)
         {
@@ -563,7 +609,19 @@ internal static class ThreadContinuityService
         return string.IsNullOrWhiteSpace(fromEnvironment) ? codexHome : NormalizePath(fromEnvironment, Environment.CurrentDirectory);
     }
 
-    private static Dictionary<string, long> FindReasoningHistory(string codexHome, string sqliteHome)
+    private static bool IsRollout(string path) => path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)
+        || ReasoningCompatibilityService.IsCompressed(path);
+
+    private static string ResolveRolloutPath(string indexedPath, string codexHome)
+    {
+        var path = NormalizePath(indexedPath, codexHome);
+        // Codex keeps the logical .jsonl path in SQLite after cold storage compression.
+        return path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)
+            && !File.Exists(path) && File.Exists(path + ".zst") ? path + ".zst" : path;
+    }
+
+    private static Dictionary<string, long> FindReasoningHistory(string codexHome, string sqliteHome,
+        string provider, HashSet<string> staleHeaders)
     {
         ValidateDatabaseVersion(sqliteHome);
         var sessions = System.IO.Path.Combine(codexHome, "sessions");
@@ -584,8 +642,7 @@ internal static class ThreadContinuityService
             using var reader = query.ExecuteReader();
             while (reader.Read())
             {
-                var path = NormalizePath(reader.GetString(0), codexHome);
-                if (!File.Exists(path) && File.Exists(path + ".zst")) path += ".zst";
+                var path = ResolveRolloutPath(reader.GetString(0), codexHome);
                 if (reader.GetInt64(1) != 0 || IsArchivedPath(codexHome, path)) { archived.Add(path); continue; }
                 if (File.Exists(path)) roots.Add(path);
             }
@@ -607,6 +664,8 @@ internal static class ThreadContinuityService
             if (line is null) throw new IOException("Conversation metadata is missing.");
             using var document = JsonDocument.Parse(TrimLine(line, first: true));
             var metadata = document.RootElement.GetProperty("payload");
+            if (metadata.TryGetProperty("model_provider", out var current) && current.GetString() != provider)
+                staleHeaders.Add(path);
             if (metadata.TryGetProperty("history_base", out var historyBase) && historyBase.ValueKind == JsonValueKind.Object)
             {
                 var id = historyBase.GetProperty("thread_id").GetString();
@@ -703,6 +762,7 @@ internal static class ThreadContinuityService
         // {thread UUID}[_{immutable rollout UUID}].jsonl. Noncanonical
         // filenames remain supported only through the legacy identity fallback.
         var name = System.IO.Path.GetFileName(path);
+        if (ReasoningCompatibilityService.IsCompressed(path)) name = name[..^4];
         if (!name.StartsWith("rollout-", StringComparison.Ordinal)
             || !name.EndsWith(".jsonl", StringComparison.Ordinal)) return null;
         var core = name[8..^6];
@@ -857,8 +917,10 @@ internal static class ThreadContinuityService
     private static RolloutChange? StageRollout(string path, string staged, string provider, string? canonicalId,
         bool detachEncryptedReasoning = false)
     {
-        using var input = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        using var output = File.Create(staged);
+        var compressed = ReasoningCompatibilityService.IsCompressed(path);
+        using var input = ReasoningCompatibilityService.OpenDecoded(path);
+        using var destination = File.Create(staged);
+        using Stream output = compressed ? new ZstdSharp.CompressionStream(destination, 3, leaveOpen: true) : destination;
         var offsets = new List<OffsetChange>();
         string? id = null;
         var sawSessionMeta = false;
@@ -898,7 +960,8 @@ internal static class ThreadContinuityService
                 && root.GetProperty("payload").TryGetProperty("type", out var eventType)
                 && eventType.GetString() == "thread_settings_applied")
                 field = "model_provider_id";
-            var updated = detachEncryptedReasoning ? ReasoningCompatibilityService.DetachRecord(line) ?? line : line;
+            var updated = detachEncryptedReasoning && type is "response_item" or "compacted"
+                ? ReasoningCompatibilityService.DetachRecord(line) ?? line : line;
             if (field is not null)
             {
                 var payload = root.GetProperty("payload");
@@ -908,11 +971,16 @@ internal static class ThreadContinuityService
                     var node = JsonNode.Parse(content.Span)!;
                     var target = field == "model_provider_id" ? node["payload"]!["thread_settings"]! : node["payload"]!;
                     target[field] = provider;
-                    var json = JsonSerializer.SerializeToUtf8Bytes(node);
-                    updated = new byte[prefixLength + json.Length + line.Length - length];
+                    var json = JsonSerializer.SerializeToUtf8Bytes(node, compressed ? CompactJson : null);
+                    // Fork boundaries refer to decoded bytes. Prefer fitting the
+                    // existing record; growing it requires a new paginated generation.
+                    var width = !compressed ? json.Length : json.Length <= content.Length
+                        ? content.Length : json.Length + (isPaginated ? 512 : 0);
+                    updated = new byte[prefixLength + width + line.Length - length];
                     line.AsSpan(0, prefixLength).CopyTo(updated);
                     json.CopyTo(updated, prefixLength);
-                    line.AsSpan(length).CopyTo(updated.AsSpan(prefixLength + json.Length));
+                    updated.AsSpan(prefixLength + json.Length, width - json.Length).Fill((byte)' ');
+                    line.AsSpan(length).CopyTo(updated.AsSpan(prefixLength + width));
                     offsets.Add(new OffsetChange(position, position + line.Length, updated.Length - line.Length));
                 }
             }

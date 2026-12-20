@@ -179,15 +179,17 @@ public static class ReasoningCompatibilityService
         catch { file.Dispose(); throw; }
     }
 
-    private static bool IsCompressed(string path) => path.EndsWith(".jsonl.zst", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsCompressed(string path) => path.EndsWith(".jsonl.zst", StringComparison.OrdinalIgnoreCase);
 
     private static Stream OpenSeekable(string path)
     {
         if (!IsCompressed(path)) return OpenDecoded(path);
         using var input = OpenDecoded(path);
-        var memory = new MemoryStream();
-        try { input.CopyTo(memory); memory.Position = 0; return memory; }
-        catch { memory.Dispose(); throw; }
+        // An inherited compressed history can expand beyond MemoryStream's 2 GB limit.
+        var scratch = new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()),
+            FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.DeleteOnClose);
+        try { input.CopyTo(scratch); scratch.Position = 0; return scratch; }
+        catch { scratch.Dispose(); throw; }
     }
 
     private static void RewriteCompressed(ReasoningPatch patch, List<Segment> segments, bool restore)

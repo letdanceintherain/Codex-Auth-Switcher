@@ -268,6 +268,65 @@ public sealed class ReasoningCompatibilityTests : IDisposable
         Assert.Equal(original, File.ReadAllBytes(path));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompressedSwitch_UpdatesRoutingAndRecoversOriginalBytes(bool explicitSuffix)
+    {
+        var service = Service();
+        var settings = """{"ordinal":1,"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model_provider_id":"openai"}}}""";
+        var bytes = Encoding.UTF8.GetBytes(string.Join("\r\n", Header(), settings, Reasoning, Message, ""));
+        var path = Write(bytes, true);
+        var original = File.ReadAllBytes(path);
+        Index(explicitSuffix ? path : path[..^4]);
+        service.SaveApiProfile(new ApiProfileSpec { Name = "api", Provider = "crs", ApiKey = "test-key", BaseUrl = "http://127.0.0.1:1/v1" });
+        var result = service.SwitchProfile("api");
+        Assert.Equal(1, result.SynchronizedThreads);
+        Assert.Equal(original, File.ReadAllBytes(Path.Combine(result.BackupPath, "continuity", "rollout-0.jsonl.zst")));
+        var after = Decoded(path);
+        Assert.Equal(bytes.Length, after.Length);
+        Assert.False(File.Exists(path[..^4]));
+        var text = Encoding.UTF8.GetString(after);
+        Assert.Contains("\"model_provider\":\"crs\"", text);
+        Assert.Contains("\"model_provider_id\":\"crs\"", text);
+        Assert.DoesNotContain("rs_unportable", text);
+        Assert.EndsWith(Message + "\r\n", text);
+        Assert.True(service.SwitchProfile("api").AlreadyActive);
+
+        var pending = Path.Combine(Path.GetDirectoryName(result.BackupPath)!, "pending");
+        Directory.Move(result.BackupPath, pending);
+        var journalPath = Path.Combine(pending, "continuity-journal.json");
+        var journal = JsonNode.Parse(File.ReadAllText(journalPath))!;
+        Assert.Empty(journal["reasoningPatches"]!.AsArray());
+        journal["status"] = "applying";
+        File.WriteAllText(journalPath, journal.ToJsonString());
+        var staged = File.ReadAllBytes(path);
+        var later = after.Concat(Encoding.UTF8.GetBytes(Message + "\r\n")).ToArray();
+        Compress(path, later);
+        Assert.Throws<IOException>(() => service.RepairConversationHistory());
+        Assert.Equal(later, Decoded(path));
+        File.WriteAllBytes(path, staged);
+        Assert.Equal(1, service.RepairConversationHistory().SynchronizedThreads);
+        Assert.Contains("\"model_provider\":\"openai\"", Encoding.UTF8.GetString(Decoded(path)));
+        Assert.EndsWith(Message + "\r\n", Encoding.UTF8.GetString(Decoded(path)));
+    }
+
+    [Fact]
+    public void ExplicitRepair_FixesStaleCompressedHeaderOnceWithoutMovingForkBoundary()
+    {
+        var service = Service();
+        var bytes = Encoding.UTF8.GetBytes(Header().Replace("openai", "crs") + "\n" + Message + "\n");
+        var path = Write(bytes, true);
+        Index(path[..^4]);
+        Assert.Equal(1, service.RepairConversationHistory().SynchronizedThreads);
+        Assert.Equal(bytes, Decoded(path));
+        var replacement = Directory.GetFiles(Sessions, "*.jsonl.zst").Single(file => file != path);
+        var text = Encoding.UTF8.GetString(Decoded(replacement));
+        Assert.Contains("\"model_provider\":\"openai\"", text);
+        Assert.EndsWith(Message + "\n", text);
+        Assert.True(service.RepairConversationHistory().AlreadyActive);
+    }
+
     private CodexAuthSwitcherService Service()
     {
         File.WriteAllText(Path.Combine(_root, "config.toml"), "model_provider='openai'\nmodel='synthetic'\n");

@@ -12,22 +12,70 @@
         Height="780"
         MinWidth="1080"
         MinHeight="680"
-        Background="#F4F7FB">
+        UseLayoutRounding="True" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13">
+    <Window.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#E8F2FC" Offset="0"/>
+            <GradientStop Color="#F3F6FB" Offset=".55"/>
+            <GradientStop Color="#E2F4F4" Offset="1"/>
+        </LinearGradientBrush>
+    </Window.Background>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
 
-        <Style TargetType="Border">
-            <Setter Property="CornerRadius" Value="16" />
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="CornerRadius" Value="13" />
             <Setter Property="Padding" Value="16" />
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D8E4F1"/>
+            <Setter Property="BorderThickness" Value="1"/>
         </Style>
 
         <Style x:Key="ActionButtonStyle" TargetType="Button">
-            <Setter Property="Padding" Value="14,8" />
-            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Padding" Value="13,9" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Background" Value="#EEF4FF" />
             <Setter Property="Foreground" Value="#173B7A" />
             <Setter Property="BorderBrush" Value="#BFD3F7" />
             <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Frame" CornerRadius="7" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="#16A9DE"/>
+                                <Setter TargetName="Frame" Property="Opacity" Value=".87"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="#05B4DE"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Frame" Property="Opacity" Value=".68"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsEnabled" Value="False"/>
+                                    <Condition Property="Tag" Value="{x:Null}"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Frame" Property="Opacity" Value=".48"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HeaderButton" TargetType="Button" BasedOn="{StaticResource ActionButtonStyle}">
+            <Setter Property="Foreground" Value="#F4FCFF"/>
+            <Setter Property="BorderBrush" Value="#50779A"/>
+            <Setter Property="Background" Value="#244564"/>
         </Style>
 
         <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ActionButtonStyle}">
@@ -37,7 +85,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="22">
+    <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -45,51 +93,74 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,18">
+        <Border Grid.Row="0" Margin="0,0,0,14" CornerRadius="14" Padding="20,17,16,17">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,.4">
+                    <GradientStop Offset="0" Color="#0B1B34"/>
+                    <GradientStop Offset=".55" Color="#14365C"/>
+                    <GradientStop Offset="1" Color="#0C2842"/>
+                </LinearGradientBrush>
+            </Border.Background>
+        <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
+            <Canvas Grid.ColumnSpan="2" Width="220" Height="50" HorizontalAlignment="Center"
+                    IsHitTestVisible="False" Opacity=".2" VerticalAlignment="Center">
+                <Path Data="M0,12 H50 L76,38 H215 M36,0 H67 L93,26 H166 L183,9 H219 M112,50 H172"
+                      Stroke="#69EEFF" StrokeThickness="1"/>
+                <Ellipse Width="6" Height="6" Fill="#72F1FF" Canvas.Left="33" Canvas.Top="-3"/>
+                <Ellipse Width="6" Height="6" Fill="#72F1FF" Canvas.Left="109" Canvas.Top="47"/>
+            </Canvas>
+            <DockPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <Border DockPanel.Dock="Left" Width="48" Height="48" Background="#12415C"
+                        BorderBrush="#267992" BorderThickness="1" CornerRadius="12" Margin="0,0,14,0">
+                    <Path Stroke="#57E7EB" StrokeThickness="2.6" StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center"
+                          VerticalAlignment="Center" Data="M1,6 H24 L18,0 M24,16 H1 L7,22"/>
+                </Border>
             <StackPanel>
-                <TextBlock FontSize="28"
+                <TextBlock FontSize="24"
                            FontWeight="SemiBold"
-                           Foreground="#11284C"
+                           Foreground="#F2FAFF"
                            Text="{Binding Source={x:Static app:App.Localization}, Path=[Header.Title]}" />
-                <TextBlock Margin="0,6,0,0"
-                           Foreground="#4F637E"
+                <TextBlock Margin="0,3,0,0" TextWrapping="Wrap"
+                           Foreground="#AAC8E2"
                            Text="{Binding Source={x:Static app:App.Localization}, Path=[Header.Subtitle]}" />
             </StackPanel>
+            </DockPanel>
 
             <StackPanel Grid.Column="1"
                         Orientation="Horizontal"
                         VerticalAlignment="Center">
-                <StackPanel Margin="0,0,16,0"
+                <StackPanel Margin="0,0,12,0"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <Button Command="{Binding SetChineseCommand}"
+                    <Button Command="{Binding SetChineseCommand}" Tag="Language"
                             Content="{Binding Source={x:Static app:App.Localization}, Path=[Common.Chinese]}">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource ActionButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource HeaderButton}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsChineseSelected}" Value="True">
-                                        <Setter Property="Background" Value="#173B7A" />
-                                        <Setter Property="Foreground" Value="White" />
-                                        <Setter Property="BorderBrush" Value="#173B7A" />
+                                        <Setter Property="Background" Value="#14364E" />
+                                        <Setter Property="Foreground" Value="#77F5F3" />
+                                        <Setter Property="BorderBrush" Value="#36BBCC" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Command="{Binding SetEnglishCommand}"
+                    <Button Command="{Binding SetEnglishCommand}" Tag="Language"
                             Content="{Binding Source={x:Static app:App.Localization}, Path=[Common.English]}">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource ActionButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource HeaderButton}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsEnglishSelected}" Value="True">
-                                        <Setter Property="Background" Value="#173B7A" />
-                                        <Setter Property="Foreground" Value="White" />
-                                        <Setter Property="BorderBrush" Value="#173B7A" />
+                                        <Setter Property="Background" Value="#14364E" />
+                                        <Setter Property="Foreground" Value="#77F5F3" />
+                                        <Setter Property="BorderBrush" Value="#36BBCC" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -97,23 +168,24 @@
                     </Button>
                 </StackPanel>
 
-                <Button Style="{StaticResource ActionButtonStyle}"
+                <Button Style="{StaticResource HeaderButton}"
                         Command="{Binding RefreshCommand}"
                         Content="{Binding Source={x:Static app:App.Localization}, Path=[Common.Refresh]}" />
-                <Button Style="{StaticResource ActionButtonStyle}"
+                <Button Style="{StaticResource HeaderButton}"
                         Command="{Binding CaptureCurrentCommand}"
                         Content="{Binding Source={x:Static app:App.Localization}, Path=[Common.CaptureChatGpt]}" />
-                <Button Style="{StaticResource PrimaryButtonStyle}"
+                <Button Style="{StaticResource PrimaryButtonStyle}" Margin="0" Background="#5CE1E7" Foreground="#093450" BorderBrush="#5CE1E7"
                         Command="{Binding NewApiProfileCommand}"
                         Content="{Binding Source={x:Static app:App.Localization}, Path=[Common.NewApiProfile]}" />
             </StackPanel>
         </Grid>
+        </Border>
 
         <UniformGrid Grid.Row="1"
                      Rows="1"
                      Columns="4"
-                     Margin="0,0,0,18">
-            <Border Margin="0,0,12,0" Background="White">
+                     Margin="0,0,0,14">
+            <Border Margin="0,0,12,0" Style="{StaticResource Panel}">
                 <StackPanel>
                     <TextBlock Foreground="#61748E"
                                Text="{Binding Source={x:Static app:App.Localization}, Path=[Card.CodexHome]}" />
@@ -125,7 +197,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Margin="0,0,12,0" Background="White">
+            <Border Margin="0,0,12,0" Style="{StaticResource Panel}">
                 <StackPanel>
                     <TextBlock Foreground="#61748E"
                                Text="{Binding Source={x:Static app:App.Localization}, Path=[Card.CurrentAuth]}" />
@@ -145,7 +217,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Margin="0,0,12,0" Background="White">
+            <Border Margin="0,0,12,0" Style="{StaticResource Panel}">
                 <StackPanel>
                     <TextBlock Foreground="#61748E"
                                Text="{Binding Source={x:Static app:App.Localization}, Path=[Card.CurrentProfile]}" />
@@ -153,22 +225,34 @@
                                FontSize="18"
                                FontWeight="SemiBold"
                                Foreground="#132B54"
-                               Text="{Binding CurrentProfileDisplayName}" />
+                               Text="{Binding CurrentProfileDisplayName}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="52"
+                               ToolTip="{Binding CurrentProfileDisplayName}" />
                     <TextBlock Margin="0,8,0,0"
                                Foreground="#61748E"
                                Text="{Binding CurrentProfileKindDisplayText}" />
                 </StackPanel>
             </Border>
 
-            <Border Background="White">
+            <Border Style="{StaticResource Panel}">
                 <StackPanel>
                     <TextBlock Foreground="#61748E"
                                Text="{Binding Source={x:Static app:App.Localization}, Path=[Card.DesktopCodex]}" />
-                    <TextBlock Margin="0,8,0,0"
-                               FontSize="18"
-                               FontWeight="SemiBold"
-                               Foreground="#132B54"
-                               Text="{Binding DesktopCodexStatusText}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Ellipse Width="11" Height="11" Margin="0,0,8,0">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="#879BB4"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCodexRunning}" Value="True">
+                                            <Setter Property="Fill" Value="#00AB88"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="#132B54"
+                                   Text="{Binding DesktopCodexStatusText}" />
+                    </StackPanel>
                     <TextBlock Margin="0,8,0,0"
                                Foreground="#61748E"
                                Text="{Binding ModelProviderDisplayText}" />
@@ -186,7 +270,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="White">
+            <Border Grid.Column="0" Style="{StaticResource Panel}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -206,32 +290,62 @@
                     <ListBox Grid.Row="1"
                              ItemsSource="{Binding Profiles}"
                              SelectedItem="{Binding SelectedProfile}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="False"
+                             HorizontalContentAlignment="Stretch"
                              Background="Transparent"
                              BorderThickness="0">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Row" Background="#F7FAFE" BorderBrush="#D7E3F4"
+                                                    CornerRadius="10" BorderThickness="2" Margin="0,0,4,8" Padding="12">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Row" Property="BorderBrush" Value="#A3D2F1"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Row" Property="BorderBrush" Value="#2476DB"/>
+                                                    <Setter TargetName="Row" Property="Background" Value="#EAF5FF"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:ProfileItemViewModel}">
-                                <Border Margin="0,0,0,10"
-                                        Padding="14"
-                                        Background="#F7FAFE"
-                                        BorderBrush="#D7E3F4"
-                                        BorderThickness="1">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,8,0">
                                             <TextBlock FontWeight="SemiBold"
                                                        Foreground="#11284C"
-                                                       Text="{Binding Name}" />
+                                                       Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
                                             <TextBlock Margin="0,6,0,0"
                                                        Foreground="#47627E"
                                                        Text="{Binding Subtitle}"
                                                        TextWrapping="Wrap" />
-                                            <TextBlock Margin="0,4,0,0"
-                                                       Foreground="#73859A"
-                                                       Text="{Binding Detail}" />
+                                            <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding Detail}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#526A84"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Summary.NeedsApiKey}" Value="True">
+                                                                <Setter Property="Foreground" Value="#A84710"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="1">
@@ -239,17 +353,17 @@
                                                     Background="#E7F0FF"
                                                     BorderBrush="#C8D9F8"
                                                     BorderThickness="1"
-                                                    CornerRadius="999">
+                                                    CornerRadius="7">
                                                 <TextBlock Foreground="#2350A9"
                                                            FontWeight="SemiBold"
                                                            Text="{Binding KindLabel}" />
                                             </Border>
-                                            <Border Margin="0,8,0,0"
+                                            <Border Margin="0,8,0,0" HorizontalAlignment="Right"
                                                     Padding="8,4"
                                                     Background="#E8F7EB"
                                                     BorderBrush="#BFE0C6"
                                                     BorderThickness="1"
-                                                    CornerRadius="999"
+                                                    CornerRadius="7"
                                                     Visibility="{Binding IsCurrent, Converter={StaticResource BooleanToVisibilityConverter}}">
                                                 <TextBlock Foreground="#2F7A3E"
                                                            FontWeight="SemiBold"
@@ -257,14 +371,13 @@
                                             </Border>
                                         </StackPanel>
                                     </Grid>
-                                </Border>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </Grid>
             </Border>
 
-            <Border Grid.Column="2" Background="White">
+            <Border Grid.Column="2" Style="{StaticResource Panel}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -282,9 +395,10 @@
                                    Text="{Binding Source={x:Static app:App.Localization}, Path=[Section.SelectedProfile.Subtitle]}" />
                     </StackPanel>
 
-                    <Grid Grid.Row="1" Margin="0,16,0,0">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
+                    <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="125" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
@@ -300,7 +414,7 @@
                         <TextBlock Grid.Column="1"
                                    FontWeight="SemiBold"
                                    Foreground="#132B54"
-                                   Text="{Binding SelectedProfileDisplayName}" />
+                                   Text="{Binding SelectedProfileDisplayName}" TextWrapping="Wrap"/>
 
                         <TextBlock Grid.Row="1"
                                    Margin="0,14,0,0"
@@ -358,7 +472,8 @@
                                    TextWrapping="Wrap" />
                     </Grid>
 
-                    <StackPanel Grid.Row="2"
+                    </ScrollViewer>
+                    <WrapPanel Grid.Row="2"
                                 Orientation="Horizontal"
                                 Margin="0,20,0,0">
                         <Button Style="{StaticResource ActionButtonStyle}"
@@ -374,13 +489,13 @@
                                 Command="{Binding RepairHistoryCommand}"
                                 ToolTip="{Binding Source={x:Static app:App.Localization}, Path=[Common.RepairHistoryHint]}"
                                 Content="{Binding Source={x:Static app:App.Localization}, Path=[Common.RepairHistory]}" />
-                    </StackPanel>
+                    </WrapPanel>
                 </Grid>
             </Border>
         </Grid>
 
         <Border Grid.Row="3"
-                Margin="0,18,0,0"
+                Margin="0,14,0,0" CornerRadius="11"
                 Background="#11284C"
                 Padding="14,12">
             <Grid>
@@ -402,8 +517,10 @@
                         <TextBlock Text="{Binding SwitchDetails}" TextWrapping="Wrap" />
                     </Expander>
                 </StackPanel>
-                <ProgressBar Width="160"
-                             Height="10"
+                <TextBlock HorizontalAlignment="Right" Foreground="#9BDDEC" FontFamily="Consolas"
+                           VerticalAlignment="Center" Text="{Binding VersionText}"/>
+                <ProgressBar Width="95" Margin="0,0,68,0"
+                             Height="5" Foreground="#5CE1E7" Background="#25486A" BorderThickness="0"
                              HorizontalAlignment="Right"
                              VerticalAlignment="Center"
                              IsIndeterminate="True"
